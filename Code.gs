@@ -64,14 +64,7 @@ const FIELDS = {
       { key: 'all_but_label', text: '① 番号の後は残す' },
     ],
   },
-  para_spacing: {
-    default: 'keep',
-    options: [
-      { key: 'keep',   text: '🚫 そのまま' },
-      { key: 'zero',   text: '⏬ 0pt' },
-      { key: 'custom', text: '✏️ 指定' },
-    ],
-  },
+  // 段落の前後の間隔：入力欄は常に表示（空欄＝そのまま、0＝間隔なし）
   spacing_before: { default: '' },
   spacing_after:  { default: '' },
   preview:        { default: '' }, // 'on' のときプレビューを表示（ボタンで入り切り。ui が light のとき）
@@ -260,6 +253,12 @@ function saveSettings_(s) {
 function resolveSettings_(e) {
   const s = {};
   const saved = loadSavedSettings_();
+  // 旧設定の引き継ぎ：段落間隔の選択肢（そのまま／0pt／指定）を入力欄だけの形に直す
+  if ('para_spacing' in saved) {
+    if (saved.para_spacing === 'zero') { saved.spacing_before = '0'; saved.spacing_after = '0'; }
+    else if (saved.para_spacing === 'keep') { saved.spacing_before = ''; saved.spacing_after = ''; }
+    delete saved.para_spacing;
+  }
   Object.keys(FIELDS).forEach(key => {
     s[key] = (key in saved) ? String(saved[key]) : FIELDS[key].default;
   });
@@ -287,7 +286,7 @@ function resolveSettings_(e) {
 /** 現在の設定で表示される「空にできる」入力欄（テキスト入力）の一覧 */
 function renderedTextFields_(s) {
   const fields = [];
-  if (s.para_spacing === 'custom') fields.push('spacing_before', 'spacing_after');
+  fields.push('spacing_before', 'spacing_after'); // 段落間隔の入力欄は常に表示
   return fields;
 }
 
@@ -343,7 +342,7 @@ function buildCard_(s) {
   //   大きな区切り（インデント／整形／プレビュー）＝欄の境目（端から端までの線＋見出し）
   //   小さな区切り（どれか1つを選ぶボタンのまとまりごと）＝欄の中の細い線
   // 選択肢の形：
-  //   ボタン＝選ぶと出てくる項目が変わるもの（操作・対象（位置指定）・段落1行目処理・段落間隔）。押すと描き直す
+  //   ボタン＝選ぶと出てくる項目が変わるもの（操作・対象（位置指定））。押すと描き直す
   //   ラジオボタン＝選んでも項目が変わらないもの。プレビュー非表示中は選んでもパネルを更新しない
   //                 （👀 常時プレビュー ではこれもボタン）
   //   プルダウン＝文字数（選択肢が多く、縦に並べると長くなるため）
@@ -361,12 +360,10 @@ function buildCard_(s) {
       indent.addWidget(dropdown_('position', positionTitle_(s), s.position, liveChange()));
       if (s.set_target === 'all') {
         indent.addWidget(CardService.newDivider());
-        indent.addWidget(rowLabel_('📐 段落1行目処理'));
-        indent.addWidget(choices('shape'));
-        if (s.shape !== 'flush') {
-          if (classic) indent.addWidget(CardService.newDivider());
-          pick(indent, 'shape_base', '📍 位置指定基準行');
-        }
+        // 段落1行目処理・位置指定基準行は常に表示（選んでも項目が変わらない＝軽快ではラジオで再描画なし）
+        pick(indent, 'shape', '📐 段落1行目処理');
+        if (classic) indent.addWidget(CardService.newDivider());
+        pick(indent, 'shape_base', '📍 位置指定基準行（字下げ・ぶら下げのとき）');
       }
       break;
 
@@ -384,13 +381,10 @@ function buildCard_(s) {
   pick(format, 'space_chars', '✂️ 空白の削除');
   format.addWidget(CardService.newDivider()); // 空白の削除 ／ 段落の前後の間隔 の区切り
   format.addWidget(rowLabel_('↕️ 段落の前後の間隔'));
-  format.addWidget(choices('para_spacing'));
-  if (s.para_spacing === 'custom') {
-    format.addWidget(textInput_('spacing_before', '⬆️ 段落前 pt', s.spacing_before,
-      '空欄＝そのまま', liveChange()));
-    format.addWidget(textInput_('spacing_after',  '⬇️ 段落後 pt', s.spacing_after,
-      '空欄＝そのまま', liveChange()));
-  }
+  format.addWidget(textInput_('spacing_before', '⬆️ 段落前 pt', s.spacing_before,
+    '空欄＝そのまま／0＝間隔なし', liveChange()));
+  format.addWidget(textInput_('spacing_after',  '⬇️ 段落後 pt', s.spacing_after,
+    '空欄＝そのまま／0＝間隔なし', liveChange()));
 
   // 並び順：実行ボタン → インデント → 整形 → プレビュー → ヘルプ（🪶 軽快／👀 常時プレビュー 共通）
   card.addSection(actions);
@@ -752,16 +746,10 @@ function buildPlan_(s, direction) {
     }
   }
 
-  if (s.para_spacing === 'zero') {
-    plan.spacing = { before: 0, after: 0 };
-  } else if (s.para_spacing === 'custom') {
-    const before = parseOptionalPt_(s.spacing_before, '段落前');
-    const after  = parseOptionalPt_(s.spacing_after,  '段落後');
-    if (before === null && after === null) {
-      throw userError_('段落前・段落後の少なくとも一方に数値を入力してください（単位: pt）。');
-    }
-    plan.spacing = { before: before, after: after };
-  }
+  // 段落の前後の間隔：空欄はそのまま。どちらかに数値があれば変える
+  const before = parseOptionalPt_(s.spacing_before, '段落前');
+  const after  = parseOptionalPt_(s.spacing_after,  '段落後');
+  if (before !== null || after !== null) plan.spacing = { before: before, after: after };
 
   if (s.mode === 'none' && s.space_chars === 'none' && !plan.spacing) {
     throw userError_(MSG.NOTHING_TO_DO);

@@ -67,17 +67,7 @@ const FIELDS = {
   // 段落の前後の間隔：入力欄は常に表示（空欄＝そのまま、0＝間隔なし）
   spacing_before: { default: '' },
   spacing_after:  { default: '' },
-  preview:        { default: '' }, // 'on' のときプレビューを表示（ボタンで入り切り。ui が light のとき）
-  // 画面の動き（ヘルプ欄で切り替え）
-  //   light：プレビューはボタンで入り切り。非表示中は更新を最小限に（項目が変わらない選択肢はラジオボタン）
-  //   live ：プレビューを常に表示し、設定を変えるたびに描き直す（選択肢はすべてボタン）
-  ui: {
-    default: 'light',
-    options: [
-      { key: 'light', text: '🪶 軽快' },
-      { key: 'live',  text: '👀 常時プレビュー' },
-    ],
-  },
+  preview:        { default: '' }, // 'on' のときプレビューを表示（ボタンで入り切り）
 };
 
 const SHAPE_CHARS = 1; // 字下げ・ぶら下げの量（文字）
@@ -171,7 +161,7 @@ function runAction(e) {
 function refreshCurrent(e) {
   try {
     const s = resolveSettings_(e);
-    if (!alwaysPreview_(s)) s.preview = 'on';
+    s.preview = 'on';
     saveSettings_(s);
     return rerender_(s);
   } catch (err) {
@@ -179,14 +169,9 @@ function refreshCurrent(e) {
   }
 }
 
-/** 「👀 常時プレビュー」の画面か */
-function alwaysPreview_(s) {
-  return s.ui === 'live';
-}
-
-/** プレビューを描くか（常時プレビュー、または 👀 表示 中） */
+/** プレビューを描くか（👀 表示 中） */
 function previewShown_(s) {
-  return alwaysPreview_(s) || s.preview === 'on';
+  return s.preview === 'on';
 }
 
 /** 👀 プレビューの表示／非表示を切り替える */
@@ -306,12 +291,8 @@ function buildCard_(s) {
   // プレビュー表示中だけ、文字数や pt の入力を変えたときに図を描き直す
   // （非表示のときは描き直さない＝入力のたびに画面が切り替わらない。値は実行時に読み取る）
   const liveChange = () => (previewShown_(s) ? onChange() : null);
-  // 項目が変わらない選択肢：🪶 軽快 ではラジオボタン、👀 常時プレビュー ではボタン
-  const classic = alwaysPreview_(s);
-  const pick = (section, field, title) => {
-    if (classic) section.addWidget(rowLabel_(title)).addWidget(choices(field));
-    else section.addWidget(radio_(field, title, s[field], liveChange()));
-  };
+  // 項目が変わらない選択肢はラジオボタン（プレビュー非表示中は選んでも再描画しない）
+  const pick = (section, field, title) => section.addWidget(radio_(field, title, s[field], liveChange()));
 
   const card = CardService.newCardBuilder();
 
@@ -324,7 +305,7 @@ function buildCard_(s) {
       .addButton(filledButton_('◀', run({ direction: 'left' })))
       .addButton(filledButton_('▶', run({ direction: 'right' })));
   } else {
-    const label = { set: '✔️ 設定', reset: '↩️ 解除', none: '✨ 整形' }[s.mode];
+    const label = { set: '✔️ 適用', reset: '↩️ 解除', none: '✨ 整形' }[s.mode];
     runButtons.addButton(filledButton_(label, run()));
   }
   runButtons.addButton(CardService.newTextButton()
@@ -344,7 +325,6 @@ function buildCard_(s) {
   // 選択肢の形：
   //   ボタン＝選ぶと出てくる項目が変わるもの（操作・対象（位置指定））。押すと描き直す
   //   ラジオボタン＝選んでも項目が変わらないもの。プレビュー非表示中は選んでもパネルを更新しない
-  //                 （👀 常時プレビュー ではこれもボタン）
   //   プルダウン＝文字数（選択肢が多く、縦に並べると長くなるため）
   indent.addWidget(CardService.newDivider());
 
@@ -360,9 +340,8 @@ function buildCard_(s) {
       indent.addWidget(dropdown_('position', positionTitle_(s), s.position, liveChange()));
       if (s.set_target === 'all') {
         indent.addWidget(CardService.newDivider());
-        // 段落1行目処理・位置指定基準行は常に表示（選んでも項目が変わらない＝軽快ではラジオで再描画なし）
+        // 段落1行目処理・位置指定基準行は常に表示（選んでも項目が変わらない＝ラジオで再描画なし）
         pick(indent, 'shape', '📐 段落1行目処理');
-        if (classic) indent.addWidget(CardService.newDivider());
         pick(indent, 'shape_base', '📍 位置指定基準行（字下げ・ぶら下げのとき）');
       }
       break;
@@ -386,7 +365,7 @@ function buildCard_(s) {
   format.addWidget(textInput_('spacing_after',  '⬇️ 段落後 pt', s.spacing_after,
     '空欄＝そのまま／0＝間隔なし', liveChange()));
 
-  // 並び順：実行ボタン → インデント → 整形 → プレビュー → ヘルプ（🪶 軽快／👀 常時プレビュー 共通）
+  // 並び順：実行ボタン → インデント → 整形 → プレビュー → ヘルプ
   card.addSection(actions);
   card.addSection(indent);
   card.addSection(format);
@@ -459,21 +438,17 @@ function rowLabel_(text) {
   return CardService.newTextParagraph().setText('<font color="#5f6368">' + text + '</font>');
 }
 
-/** 一番下の折りたたみ欄：画面の動きの切り替え＋ヘルプ・注意事項 */
+/** 一番下の折りたたみ欄：ヘルプ・注意事項 */
 function buildHelpSection_(s, rendered) {
-  const classic = alwaysPreview_(s);
-  const uiNote = font_(PREVIEW.COLOR_NOTE,
-    '🪶 軽快：プレビューはボタンで入り切り。非表示中は更新が少なく軽い\n' +
-    '👀 常時プレビュー：設定を変えるたびに図を描き直す');
   const usage =
     '<b>使い方</b>\n' +
     '① 段落を選択（カーソルを置くだけなら、その段落が対象）\n' +
-    (classic ? '② 操作・対象などをボタンで選ぶ\n' : '② 操作・対象などをボタンやラジオボタンで選ぶ\n') +
+    '② 操作・対象などをボタンやラジオボタンで選ぶ\n' +
     '③ 一番上の実行ボタンを押す\n' +
     '・文字数は、移動は 0.5〜5字、位置指定は 0〜10字（整数）から選びます。\n' +
     '・1字＝段落の先頭の文字の大きさです。\n' +
     '・字下げ・ぶら下げの量は1字です。\n' +
-    (classic ? '' : '・👀 プレビューはボタンで表示／非表示を切り替えます（非表示のほうが操作が軽くなります）。\n') +
+    '・👀 プレビューはボタンで表示／非表示を切り替えます（非表示のほうが操作が軽くなります）。\n' +
     '・設定内容は次回開いたときも引き継がれます。';
   const notes =
     '<b>注意</b>\n' +
@@ -481,13 +456,9 @@ function buildHelpSection_(s, rendered) {
     '・メイリオ等のプロポーショナルフォントでは、文字数ぴったりにならない場合があります。\n' +
     '・提案モードには対応していません（スクリプトの編集は常に直接編集になります）。提案は承認／拒否してからお使いください。';
   return CardService.newCardSection()
-    .setHeader('⚙️ 画面の動き・ヘルプ・注意事項')
+    .setHeader('ℹ️ ヘルプ・注意事項')
     .setCollapsible(true)
     .setNumUncollapsibleWidgets(0)
-    .addWidget(rowLabel_('⚙️ 画面の動き'))
-    .addWidget(choiceRow_('ui', s.ui, rendered))
-    .addWidget(CardService.newTextParagraph().setText(uiNote))
-    .addWidget(CardService.newDivider())
     .addWidget(CardService.newTextParagraph().setText(usage))
     .addWidget(CardService.newTextParagraph().setText(notes));
 }
@@ -529,12 +500,11 @@ const PREVIEW = {
 };
 
 /**
- * プレビュー（🪶 軽快 ではボタンで表示／非表示、👀 常時プレビュー では常に表示）。
+ * プレビュー（ボタンで表示／非表示）。
  * 表示中だけ選択中の段落を読んで図を描く（非表示なら文書を読まないので軽い）。
  */
 function buildDisplaySection_(s, rendered) {
   const section = CardService.newCardSection().addWidget(sectionHeading_('👀 プレビュー'));
-  if (alwaysPreview_(s)) return addPreviewFigure_(section, s); // 👀 常時プレビュー：入り切りボタンなし
   const live = s.preview === 'on';
   section.addWidget(CardService.newButtonSet().addButton(CardService.newTextButton()
     .setText(live ? '🙈 隠す' : '👀 表示')

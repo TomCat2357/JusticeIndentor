@@ -37,7 +37,8 @@ const FIELDS = {
       { key: 'right',     text: '➡️ 右端' },
     ],
   },
-  position: { default: '0', dropdown: true, options: [{ key: '0', text: '0字' }, { key: '1', text: '1字' }, { key: '2', text: '2字' }, { key: '3', text: '3字' }, { key: '4', text: '4字' }, { key: '5', text: '5字' }] },
+  // 位置指定の文字数は 0〜10字
+  position: { default: '0', dropdown: true, options: Array.from({ length: 11 }, (_, i) => ({ key: String(i), text: i + '字' })) },
   shape: {
     default: 'flush',
     options: [
@@ -49,8 +50,8 @@ const FIELDS = {
   shape_base: {
     default: 'following',
     options: [
-      { key: 'following', text: '2️⃣ 2行目〜' },
       { key: 'first',     text: '1️⃣ 1行目' },
+      { key: 'following', text: '2️⃣ 2行目〜' },
     ],
   },
   space_chars: {
@@ -315,7 +316,7 @@ function buildCard_(s) {
 
   const card = CardService.newCardBuilder();
 
-  // ---- 実行ボタン（プレビューのすぐ下） ----
+  // ---- 実行ボタン（一番上） ----
   const actions = CardService.newCardSection();
   const runButtons = CardService.newButtonSet();
   if (s.mode === 'move') {
@@ -342,7 +343,7 @@ function buildCard_(s) {
   //   大きな区切り（インデント／整形／プレビュー）＝欄の境目（端から端までの線＋見出し）
   //   小さな区切り（どれか1つを選ぶボタンのまとまりごと）＝欄の中の細い線
   // 選択肢の形：
-  //   ボタン＝選ぶと出てくる項目が変わるもの（操作・対象（位置指定）・1行目の形・段落間隔）。押すと描き直す
+  //   ボタン＝選ぶと出てくる項目が変わるもの（操作・対象（位置指定）・段落1行目処理・段落間隔）。押すと描き直す
   //   ラジオボタン＝選んでも項目が変わらないもの。プレビュー非表示中は選んでもパネルを更新しない
   //                 （👀 常時プレビュー ではこれもボタン）
   //   プルダウン＝文字数（選択肢が多く、縦に並べると長くなるため）
@@ -360,11 +361,11 @@ function buildCard_(s) {
       indent.addWidget(dropdown_('position', positionTitle_(s), s.position, liveChange()));
       if (s.set_target === 'all') {
         indent.addWidget(CardService.newDivider());
-        indent.addWidget(rowLabel_('📐 1行目の形'));
+        indent.addWidget(rowLabel_('📐 段落1行目処理'));
         indent.addWidget(choices('shape'));
         if (s.shape !== 'flush') {
           if (classic) indent.addWidget(CardService.newDivider());
-          pick(indent, 'shape_base', '📍 指定位置に置く行');
+          pick(indent, 'shape_base', '📍 位置指定基準行');
         }
       }
       break;
@@ -391,11 +392,11 @@ function buildCard_(s) {
       '空欄＝そのまま', liveChange()));
   }
 
-  // 並び順：プレビュー → 実行ボタン → インデント → 整形 → ヘルプ（🪶 軽快／👀 常時プレビュー 共通）
-  card.addSection(buildDisplaySection_(s, rendered));
+  // 並び順：実行ボタン → インデント → 整形 → プレビュー → ヘルプ（🪶 軽快／👀 常時プレビュー 共通）
   card.addSection(actions);
   card.addSection(indent);
   card.addSection(format);
+  card.addSection(buildDisplaySection_(s, rendered));
   card.addSection(buildHelpSection_(s, rendered));
 
   return card.build();
@@ -474,8 +475,8 @@ function buildHelpSection_(s, rendered) {
     '<b>使い方</b>\n' +
     '① 段落を選択（カーソルを置くだけなら、その段落が対象）\n' +
     (classic ? '② 操作・対象などをボタンで選ぶ\n' : '② 操作・対象などをボタンやラジオボタンで選ぶ\n') +
-    '③ プレビューのすぐ下の実行ボタンを押す\n' +
-    '・文字数は、移動は 0.5〜5字、位置指定は 0〜5字（整数）から選びます。\n' +
+    '③ 一番上の実行ボタンを押す\n' +
+    '・文字数は、移動は 0.5〜5字、位置指定は 0〜10字（整数）から選びます。\n' +
     '・1字＝段落の先頭の文字の大きさです。\n' +
     '・字下げ・ぶら下げの量は1字です。\n' +
     (classic ? '' : '・👀 プレビューはボタンで表示／非表示を切り替えます（非表示のほうが操作が軽くなります）。\n') +
@@ -743,7 +744,7 @@ function buildPlan_(s, direction) {
           const line = first < 0 ? '1行目' : '2行目以降';
           throw userError_('左端から' + formatNumber_(n) + '字の位置では、' + label + '（' + formatNumber_(m) +
             '字）で' + line + 'が左端より左に出てしまいます。左端から' + formatNumber_(m) +
-            '字以上にするか、「指定位置に置く行」を変えてください。');
+            '字以上にするか、「位置指定基準行」を変えてください。');
         }
       }
       plan.firstChars = first;

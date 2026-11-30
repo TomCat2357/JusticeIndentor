@@ -85,7 +85,7 @@ const MSG = {
   DOC_UNAVAILABLE: 'このファイルは操作できません。Wordファイル(.docx)の場合は［ファイル］→［Googleドキュメントとして保存］で変換してからお使いください。',
   TIMEOUT: '処理がタイムアウトしました。選択範囲を小さくして再度お試しください。',
   UNEXPECTED: '予期せぬエラーが発生しました。',
-  NOTHING_TO_DO: '実行する内容がありません。「操作」か「整形」のいずれかを設定してください。',
+  NOTHING_TO_DO: '実行する内容がありません。「操作」を選ぶか、「空白の削除」「段落の前後の間隔」を設定してください。',
 };
 
 /* =========================================================
@@ -320,7 +320,7 @@ function buildCard_(s) {
   indent.addWidget(rowLabel_('🛠 操作'));
   indent.addWidget(choices('mode'));
   // 区切りの考え方：
-  //   大きな区切り（インデント／整形／プレビュー）＝欄の境目（端から端までの線＋見出し）
+  //   大きな区切り（インデント／空白の削除／段落の前後の間隔／プレビュー）＝欄の境目（端から端までの線＋見出し）
   //   小さな区切り（どれか1つを選ぶボタンのまとまりごと）＝欄の中の細い線
   // 選択肢の形：
   //   ボタン＝選ぶと出てくる項目が変わるもの（操作・対象（位置指定））。押すと描き直す
@@ -351,24 +351,25 @@ function buildCard_(s) {
       break;
 
     case 'none':
-      indent.addWidget(CardService.newTextParagraph().setText('✨ インデントは変えず、下の整形だけ行います'));
+      indent.addWidget(CardService.newTextParagraph().setText('✨ インデントは変えず、下の空白の削除・段落の前後の間隔だけ行います'));
       break;
   }
 
-  // ---- 整形（インデント操作と同時に実行） ----
-  const format = CardService.newCardSection().addWidget(sectionHeading_('🧽 整形'));
-  pick(format, 'space_chars', '✂️ 空白の削除');
-  format.addWidget(CardService.newDivider()); // 空白の削除 ／ 段落の前後の間隔 の区切り
-  format.addWidget(rowLabel_('↕️ 段落の前後の間隔'));
-  format.addWidget(textInput_('spacing_before', '⬆️ 段落前 pt', s.spacing_before,
+  // ---- 空白の削除・段落の前後の間隔（インデント操作と同時に実行） ----
+  // 見出しがそのまま項目名なので、ラジオ・入力欄の上に同じ名前は重ねない
+  const spaces = CardService.newCardSection().addWidget(sectionHeading_('✂️ 空白の削除'));
+  pick(spaces, 'space_chars', '');
+  const spacing = CardService.newCardSection().addWidget(sectionHeading_('↕️ 段落の前後の間隔'));
+  spacing.addWidget(textInput_('spacing_before', '⬆️ 段落前 pt', s.spacing_before,
     '空欄＝そのまま／0＝間隔なし', liveChange()));
-  format.addWidget(textInput_('spacing_after',  '⬇️ 段落後 pt', s.spacing_after,
+  spacing.addWidget(textInput_('spacing_after',  '⬇️ 段落後 pt', s.spacing_after,
     '空欄＝そのまま／0＝間隔なし', liveChange()));
 
-  // 並び順：実行ボタン → インデント → 整形 → プレビュー → ヘルプ
+  // 並び順：実行ボタン → インデント → 空白の削除 → 段落の前後の間隔 → プレビュー → ヘルプ
   card.addSection(actions);
   card.addSection(indent);
-  card.addSection(format);
+  card.addSection(spaces);
+  card.addSection(spacing);
   card.addSection(buildDisplaySection_(s, rendered));
   card.addSection(buildHelpSection_(s, rendered));
 
@@ -414,8 +415,8 @@ function radio_(field, title, current, onChangeAction) {
 function selectionInput_(field, title, current, onChangeAction, type) {
   const w = CardService.newSelectionInput()
     .setFieldName(field)
-    .setTitle(title)
     .setType(type);
+  if (title) w.setTitle(title);
   if (onChangeAction) w.setOnChangeAction(onChangeAction);
   FIELDS[field].options.forEach(o => w.addItem(o.text, o.key, o.key === current));
   return w;
